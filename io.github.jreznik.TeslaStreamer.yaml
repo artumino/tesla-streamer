@@ -43,7 +43,11 @@ modules:
 
   - name: tesla-streamer-backend
     buildsystem: simple
+    build-options:
+      build-args:
+        - --share=network 
     build-commands:
+      - PATH=$PATH:/app/lib/golang/bin GOROOT=/app/lib/golang GOTOOLCHAIN=local go mod vendor
       - PATH=$PATH:/app/lib/golang/bin GOROOT=/app/lib/golang GOTOOLCHAIN=local go build -mod=vendor -o /app/bin/tesla-streamer .
       # Package static assets into share
       - mkdir -p /app/share/tesla-streamer/static

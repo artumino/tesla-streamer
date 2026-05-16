@@ -1,0 +1,6 @@
+dist
+cli
+.pnpm-store
+node_modules
+out
+pnpm-lock.yaml

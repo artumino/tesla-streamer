@@ -92,6 +92,7 @@ if [ "$CLEAN" = true ]; then
     rm -f TeslaStreamer.flatpak
     rm -f tesla-streamer
     rm -rf decky-plugin/dist
+    rm -rf decky-plugin/out
     rm -rf vendor
     echo "Clean complete."
 fi
@@ -131,7 +132,7 @@ if [ "$BUILD_FLATPAK" = true ]; then
     go mod vendor
     
     flatpak-builder --force-clean --repo=repo build-dir io.github.jreznik.TeslaStreamer.yaml
-    flatpak build-bundle repo TeslaStreamer.flatpak io.github.jreznik.TeslaStreamer
+    flatpak build-bundle repo TeslaStreamer.flatpak io.github.jreznik.TeslaStreamer --runtime-repo=https://flathub.org/repo/flathub.flatpakrepo
     echo "Flatpak bundle generated: TeslaStreamer.flatpak"
 fi
 
@@ -142,10 +143,10 @@ if [ "$BUILD_DECKY" = true ]; then
         exit 1
     fi
     cd decky-plugin
-    pnpm install
-    pnpm run build
+    make clean || true
+    make build
     cd ..
-    echo "Decky plugin build complete in decky-plugin/dist/"
+    echo "Decky plugin build complete in decky-plugin/out/"
 fi
 
 if [ "$CLEAN" = false ] && [ "$BUILD_BACKEND" = false ] && [ "$BUILD_GUI" = false ] && [ "$BUILD_FLATPAK" = false ] && [ "$BUILD_DECKY" = false ]; then

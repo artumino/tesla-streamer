@@ -16,11 +16,9 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
+import { call, definePlugin } from "@decky/api";
 import {
-  definePlugin,
-  ServerAPI,
-  StaticContext,
-  Dropdown,
+  DropdownItem,
   ButtonItem,
   ToggleField,
   PanelSection,
@@ -29,15 +27,38 @@ import {
 import { FaCar, FaExclamationTriangle } from "react-icons/fa";
 import { useState, useEffect } from "react";
 
-const Content = ({ serverAPI }: { serverAPI: ServerAPI }) => {
-  const [status, setStatus] = useState<any>({ installed: true, server_running: false, hotspot_active: false });
+interface Status {
+  installed: boolean;
+  server_running: boolean;
+  hotspot_active: boolean;
+  hotspot_ssid: string | null;
+  hotspot_password: string | null;
+  wifi_interfaces: string[];
+}
+
+const defaultStatus: Status = {
+  installed: true,
+  server_running: false,
+  hotspot_active: false,
+  hotspot_ssid: null,
+  hotspot_password: null,
+  wifi_interfaces: [],
+};
+
+const Content = () => {
+  const [status, setStatus] = useState<Status>(defaultStatus);
   const [profile, setProfile] = useState("latency");
   const [display, setDisplay] = useState("fit");
   const [showStats, setShowStats] = useState(false);
+  const [selectedInterface, setSelectedInterface] = useState("");
 
   const updateStatus = async () => {
-    const res = await serverAPI.callPluginMethod("get_status", {});
-    if (res.success) setStatus(res.result);
+    const res = await call<[], Status>("get_status");
+    setStatus(res);
+    // Auto-select first interface if none chosen yet
+    if (!selectedInterface && res.wifi_interfaces.length > 0) {
+      setSelectedInterface(res.wifi_interfaces[0]);
+    }
   };
 
   useEffect(() => {
@@ -48,24 +69,24 @@ const Content = ({ serverAPI }: { serverAPI: ServerAPI }) => {
 
   const toggleServer = async () => {
     if (status.server_running) {
-      await serverAPI.callPluginMethod("stop_server", {});
+      await call("stop_server");
     } else {
-      await serverAPI.callPluginMethod("start_server", { profile });
+      await call<[string]>("start_server", profile);
     }
     updateStatus();
   };
 
   const toggleHotspot = async () => {
     if (status.hotspot_active) {
-      await serverAPI.callPluginMethod("stop_hotspot", {});
+      await call("stop_hotspot");
     } else {
-      await serverAPI.callPluginMethod("start_hotspot", {});
+      await call<[string | null]>("start_hotspot", selectedInterface || null);
     }
     updateStatus();
   };
 
   const sendConfig = async (newConfig: any) => {
-    await serverAPI.callPluginMethod("update_config", {
+    await call("update_config", {
       profile,
       display,
       show_stats: showStats,
@@ -94,6 +115,16 @@ const Content = ({ serverAPI }: { serverAPI: ServerAPI }) => {
   return (
     <>
       <PanelSection title="Hotspot (Tesla Mode)">
+        {!status.hotspot_active && status.wifi_interfaces.length > 0 && (
+          <PanelSectionRow>
+            <DropdownItem
+              label="WiFi Interface"
+              rgOptions={status.wifi_interfaces.map((iface) => ({ data: iface, label: iface }))}
+              selectedOption={selectedInterface || status.wifi_interfaces[0]}
+              onChange={(opt: any) => setSelectedInterface(opt.data)}
+            />
+          </PanelSectionRow>
+        )}
         <PanelSectionRow>
           <ButtonItem layout="below" onClick={toggleHotspot}>
             {status.hotspot_active ? "Stop Tesla Mode" : "Start Tesla Mode"}
@@ -102,7 +133,8 @@ const Content = ({ serverAPI }: { serverAPI: ServerAPI }) => {
         {status.hotspot_active && (
           <PanelSectionRow>
             <div style={{ fontSize: "0.8em", color: "#aaa" }}>
-              Connect Tesla to: <b>TeslaStreamer</b><br />
+              SSID: <b>{status.hotspot_ssid}</b><br />
+              Password: <b>{status.hotspot_password}</b><br />
               URL: <b>http://play.tesla.stream:8080</b>
             </div>
           </PanelSectionRow>
@@ -111,7 +143,7 @@ const Content = ({ serverAPI }: { serverAPI: ServerAPI }) => {
 
       <PanelSection title="Streaming">
         <PanelSectionRow>
-          <Dropdown
+          <DropdownItem
             label="Quality Profile"
             rgOptions={[
               { data: "latency", label: "Latency" },
@@ -126,7 +158,7 @@ const Content = ({ serverAPI }: { serverAPI: ServerAPI }) => {
           />
         </PanelSectionRow>
         <PanelSectionRow>
-          <Dropdown
+          <DropdownItem
             label="Display Mode"
             rgOptions={[
               { data: "fit", label: "Scale to Fit" },
@@ -151,17 +183,16 @@ const Content = ({ serverAPI }: { serverAPI: ServerAPI }) => {
           />
         </PanelSectionRow>
         <PanelSectionRow>
-          <ButtonItem 
-            layout="below" 
+          <ButtonItem
+            layout="below"
             onClick={toggleServer}
-            highlight={status.server_running}
           >
             {status.server_running ? "Stop Server" : "Start Server"}
           </ButtonItem>
         </PanelSectionRow>
         {status.server_running && (
           <PanelSectionRow>
-            <ButtonItem layout="below" onClick={() => serverAPI.callPluginMethod("reselect_source", {})}>
+            <ButtonItem layout="below" onClick={() => call("reselect_source")}>
               Reselect Source
             </ButtonItem>
           </PanelSectionRow>
@@ -171,10 +202,11 @@ const Content = ({ serverAPI }: { serverAPI: ServerAPI }) => {
   );
 };
 
-export default definePlugin((serverAPI: ServerAPI, context: StaticContext) => {
+export default definePlugin(() => {
   return {
+    name: "Tesla Streamer",
     title: <div style={{ color: "#e11d48", fontWeight: "bold" }}>Tesla Streamer</div>,
-    content: <Content serverAPI={serverAPI} />,
+    content: <Content />,
     icon: <FaCar />,
     onDismount() {
       // Cleanup happens in backend
